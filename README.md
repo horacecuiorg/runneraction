@@ -148,4 +148,14 @@ python3 scripts/warp_tools.py cleanup 6 --apply                     # 实际执�
 4. **脚本化执行**: 中间步骤尽量使用直接编写脚本/命令行的方式（如 `run: | ...`）来执行，避免过多依赖外部第三方 Action。
 5. **失败时依然向下执行并发送日志**: 无论中间任何步骤（如依赖安装、凭据获取、业务执行等）是否失败，后续步骤都**必须**继续向下执行，直至最后的 `Fetch Telegram Credentials from Vault` 和 `Send log to Telegram` 步骤，以确保无论发生什么错误，运行日志都能完整发送。这应当通过在除 Checkout 之外的所有后续步骤中加入 `if: always()` 来实现。
 
+<!-- github-actions-workflows -->
+## GitHub Actions Workflows
 
+本仓库 `.github/workflows/` 下共有 **4** 个 workflow：
+
+| Workflow | 名称 | 触发 | Runner | 主要步骤 | 用到的 secrets / vars |
+|---|---|---|---|---|---|
+| `test-temporal-callback.yaml` | Temporal Callback Test (runneraction) | workflow_dispatch（inputs: temporal_workflow_id） | ubuntu-latest | test: uses:actions/checkout → Install cloudflared → Get OIDC Token → Start cloudflared tunnel to OIDC Gateway → Echo test → 回调 Temporal Signal (经 /passapi OIDC 网关) | secrets: CF_OIDC_HOST |
+| `test-vault-oidc.yaml` | Test Vault OIDC | workflow_dispatch | ubuntu-latest | test-vault-oidc: uses:actions/checkout → Install cloudflared → Get OIDC Token → Generate ephemeral SSH key → Authenticate to OIDC Gateway → Start cloudflared tunnel → Connect SSH & Port forward Vault → Vault OIDC Auth & Fetch Secret → …(+1) | secrets: CF_JUMPHOST_HOST, CF_OIDC_HOST; vars: VAULT_INTERNAL_ADDR |
+| `warp-tools-check.yml` | warp_tools_check | workflow_dispatch（inputs: action, hours） | ubuntu-latest | check: Checkout repository → 运行 WARP 检查 (只读) | secrets: CF_ACCOUNT_ID, UPSTASH_REST_TOKEN_RO, UPSTASH_REST_URL; container: ghcr.io/horacecuiorg/dockerfile/ubuntu2204:githubrunner |
+| `warp-tools-delete.yml` | warp_tools_delete | workflow_dispatch（inputs: action, device_name, hours, confirm） | ubuntu-latest | delete: Checkout repository → 确认检查 (confirm=yes 才继续) → 运行 WARP 删除 | secrets: CF_ACCOUNT_ID, UPSTASH_REST_TOKEN_RO, UPSTASH_REST_URL; container: ghcr.io/horacecuiorg/dockerfile/ubuntu2204:githubrunner |
