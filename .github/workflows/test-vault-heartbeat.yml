@@ -66,4 +66,6 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: rm -f "${{ runner.temp }}/vault_token"
+        run: |
+          rm -f "${{ runner.temp }}/vault_token"
+          rm -rf logs/
