@@ -7,65 +7,34 @@ jobs:
   vault-check:
     runs-on: ubuntu-latest
     steps:
-      - name: Test Vault Heartbeat & Fetch Secrets
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Make Scripts Executable
+        run: chmod +x scripts/*.sh
+
+      - name: Run Vault Heartbeat Check
+        id: vault_check
         env:
           VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
           VAULT_SEC_ID: ${{ secrets.VAULT_SEC_ID }}
           VAULT_SECRET: ${{ secrets.VAULT_SECRET }}
+        run: |
+          ./scripts/vault_heartbeat_check.sh > vault_heartbeat_report.txt 2>&1 || true
+          cat vault_heartbeat_report.txt
+
+      - name: Send Notification to Telegram
+        env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.GIT_PUSH_BOT }}
           TELEGRAM_CHAT_ID: ${{ secrets.MY_TEL_ID }}
+          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
         run: |
-          echo "=== 1. Checking Vault Connectivity & Heartbeat ==="
-          echo "Vault External URL: ${VAULT_EXT_URL}"
+          HEALTH_STATUS=$(grep "Vault Health HTTP Status:" vault_heartbeat_report.txt || echo "Vault Health HTTP Status: Unknown")
+          VAULT_STATE=$(grep "VAULT_STATUS=" vault_heartbeat_report.txt || echo "VAULT_STATUS=UNKNOWN")
           
-          # Test health / sys/health endpoint or root
-          HEALTH_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" "${VAULT_EXT_URL}/v1/sys/health" || echo "000")
-          echo "Vault Health HTTP Status: ${HEALTH_RESPONSE}"
+          MESSAGE="🔔 Vault Heartbeat Test Result:%0A- ${HEALTH_STATUS}%0A- ${VAULT_STATE}%0A- URL: ${VAULT_EXT_URL}"
+          
+          ./scripts/telegram_notify.sh "${MESSAGE}" "vault_heartbeat_report.txt"
 
-          echo "=== 2. Testing AppRole Login / Token Generation ==="
-          # If VAULT_SEC_ID and VAULT_SECRET are AppRole credentials, test login
-          LOGIN_PAYLOAD=$(jq -n \
-            --arg role_id "${VAULT_SEC_ID}" \
-            --arg secret_id "${VAULT_SECRET}" \
-            '{role_id: $role_id, secret_id: $secret_id}')
-
-          LOGIN_RES=$(curl -s -X POST \
-            -H "Content-Type: application/json" \
-            -d "${LOGIN_PAYLOAD}" \
-            "${VAULT_EXT_URL}/v1/auth/approle/login" || echo "failed")
-
-          echo "Login Response received."
-
-          # Extract client token if login succeeded
-          CLIENT_TOKEN=$(echo "${LOGIN_RES}" | jq -r '.auth.client_token // empty')
-
-          if [ -n "${CLIENT_TOKEN}" ] && [ "${CLIENT_TOKEN}" != "null" ]; then
-            echo "Successfully authenticated with Vault via AppRole!"
-            VAULT_STATUS="SUCCESS (AppRole Login OK, Health Code: ${HEALTH_RESPONSE})"
-          else
-            echo "AppRole login failed or not applicable, response:"
-            echo "${LOGIN_RES}"
-            VAULT_STATUS="CHECK FAILED / HEALTH CODE: ${HEALTH_RESPONSE}"
-          fi
-
-          echo "=== 3. Writing Report to File ==="
-          cat <<EOF > vault_heartbeat_report.txt
-          === Vault Heartbeat & Health Report ===
-          Timestamp: $(date -u)
-          Vault External URL: ${VAULT_EXT_URL}
-          Health Status Code: ${HEALTH_RESPONSE}
-          Vault Status: ${VAULT_STATUS}
-          ClientID (masked): ${VAULT_SEC_ID:0:4}***
-          EOF
-
-          echo "=== 4. Sending Report to Telegram ==="
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            -d "text=🔔 Vault Heartbeat Test Result:%0A- Health Code: ${HEALTH_RESPONSE}%0A- Status: ${VAULT_STATUS}%0A- URL: ${VAULT_EXT_URL}"
-
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
-            -F "chat_id=${TELEGRAM_CHAT_ID}" \
-            -F "document=@vault_heartbeat_report.txt" \
-            -F "caption=📄 Detailed Vault Heartbeat Report"
-
-          echo "Done!"
+      - name: Clean up
+        run: rm -f vault_heartbeat_report.txt
