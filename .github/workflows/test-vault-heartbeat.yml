@@ -6,6 +6,9 @@ on:
 jobs:
   vault-check:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -13,28 +16,54 @@ jobs:
       - name: Make Scripts Executable
         run: chmod +x scripts/*.sh
 
-      - name: Run Vault Heartbeat Check
-        id: vault_check
+      - name: Vault Health Check
+        id: health
+        continue-on-error: true
         env:
-          VAULT_EXT_URL: https://${{ secrets.VAULT_EXT_URL }}
+          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
           VAULT_SEC_ID: ${{ secrets.VAULT_SEC_ID }}
           VAULT_SECRET: ${{ secrets.VAULT_SECRET }}
-        run: |
-          ./scripts/vault_heartbeat_check.sh > vault_heartbeat_report.txt 2>&1 || true
-          cat vault_heartbeat_report.txt
+          LOG_DIR: logs
+        run: ./scripts/vault_health_check.sh
 
-      - name: Send Notification to Telegram
+      - name: Vault JWT Login
+        id: login
+        if: steps.health.outcome == 'success'
+        continue-on-error: true
+        env:
+          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
+          VAULT_SEC_ID: ${{ secrets.VAULT_SEC_ID }}
+          VAULT_SECRET: ${{ secrets.VAULT_SECRET }}
+          VAULT_ROLE: github-runneraction
+          VAULT_TOKEN_FILE: ${{ runner.temp }}/vault_token
+          LOG_DIR: logs
+        run: ./scripts/vault_jwt_login.sh
+
+      - name: Vault Read Secret
+        id: read
+        if: steps.login.outcome == 'success'
+        continue-on-error: true
+        env:
+          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
+          VAULT_SEC_ID: ${{ secrets.VAULT_SEC_ID }}
+          VAULT_SECRET: ${{ secrets.VAULT_SECRET }}
+          VAULT_SECRET_PATH: kv/data/logswrite
+          VAULT_TOKEN_FILE: ${{ runner.temp }}/vault_token
+          LOG_DIR: logs
+        run: ./scripts/vault_read_secret.sh
+
+      - name: Build Report and Notify Telegram
+        if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.GIT_PUSH_BOT }}
           TELEGRAM_CHAT_ID: ${{ secrets.MY_TEL_ID }}
-          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
+          LOG_DIR: logs
+          REPORT_TITLE: Vault Heartbeat Test
         run: |
-          HEALTH_STATUS=$(grep "Vault Health HTTP Status:" vault_heartbeat_report.txt || echo "Vault Health HTTP Status: Unknown")
-          VAULT_STATE=$(grep "VAULT_STATUS=" vault_heartbeat_report.txt || echo "VAULT_STATUS=UNKNOWN")
-          
-          MESSAGE="🔔 Vault Heartbeat Test Result:%0A- ${HEALTH_STATUS}%0A- ${VAULT_STATE}%0A- URL: ${VAULT_EXT_URL}"
-          
-          ./scripts/telegram_notify.sh "${MESSAGE}" "vault_heartbeat_report.txt"
+          ./scripts/vault_report.sh
+          MESSAGE=$(cat logs/summary.txt)
+          ./scripts/telegram_notify.sh "${MESSAGE}" "logs/vault_test_report.txt"
 
-      - name: Clean up
-        run: rm -f vault_heartbeat_report.txt
+      - name: Cleanup
+        if: always()
+        run: rm -f "${{ runner.temp }}/vault_token"

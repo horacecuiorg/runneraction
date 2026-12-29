@@ -33,3 +33,6 @@ env/
 .env.production
 *.pem
 *.key
+
+# Workflow runtime logs
+logs/
