@@ -16,7 +16,7 @@ jobs:
       - name: Run Vault Heartbeat Check
         id: vault_check
         env:
-          VAULT_EXT_URL: ${{ secrets.VAULT_EXT_URL }}
+          VAULT_EXT_URL: https://${{ secrets.VAULT_EXT_URL }}
           VAULT_SEC_ID: ${{ secrets.VAULT_SEC_ID }}
           VAULT_SECRET: ${{ secrets.VAULT_SECRET }}
         run: |
